@@ -1,0 +1,2 @@
+transaction_id,sale_date,product_id,product_category,store_id,quantity,unit_price,discount_amount,sales_amount
+TXN-5002,2026-10-27,PROD-302,Accessories,STORE-02,2,-20.00,0.00, -40.00

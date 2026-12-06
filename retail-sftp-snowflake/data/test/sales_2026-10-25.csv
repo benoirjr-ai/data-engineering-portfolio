@@ -1,0 +1,4 @@
+transaction_id,sale_date,product_id,product_category,store_id,quantity,unit_price,discount_amount,sales_amount
+TXN-2001,2026-10-25,PROD-101,Electronics,STORE-01,2,25.00,0.00,50.00
+TXN-2002,2026-10-25,PROD-102,Accessories,STORE-01,3,12.50,2.50,35.00
+TXN-2003,2026-10-25,PROD-103,Electronics,STORE-02,1,180.00,10.00,170.00

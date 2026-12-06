@@ -1,0 +1,2 @@
+﻿transaction_id,sale_date,product_id,product_category,store_id,quantity,unit_price,discount_amount,sales_amount
+TXN-TEST-9001,2026-11-01,PROD-901,Electronics,STORE-TEST,2,50.00,0.00,100.00
