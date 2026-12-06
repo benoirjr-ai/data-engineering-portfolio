@@ -1,0 +1,28 @@
+
+services:
+  postgres:
+    image: postgres:16.13
+    container_name: payment-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: ${POSTGRES_DEV_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_DEV_PASSWORD:?Set password in .env}
+      POSTGRES_DB: ${POSTGRES_DEV_DATABASE:-payments}
+
+    ports:
+      - "${POSTGRES_DEV_PORT:-5432}:5432"
+
+    volumes:
+      - payment_pgdata:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  payment_pgdata:

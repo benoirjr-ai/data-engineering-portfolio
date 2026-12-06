@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+logs/
+
+# Allow this project's data directory despite the root ignore rule
+!data/
+
+# Ignore generated or sensitive data
+data/bronze/
+data/dlq/
+*.zip
+create_handoff_zip.py
+project-tree.txt
