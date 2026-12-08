@@ -1,4 +1,3 @@
-
 """Test CSV header validation independently."""
 
 import sys
@@ -51,6 +50,18 @@ class TestValidateHeaders(unittest.TestCase):
                 "Duplicate column names" in error.message
                 for error in errors
             )
+        )
+
+    def test_wrong_column_order(self):
+        columns = EXPECTED_COLUMNS.copy()
+
+        # Swap store_id and product_category.
+        columns[2], columns[4] = columns[4], columns[2]
+
+        errors = validate_headers(columns)
+
+        self.assertTrue(
+            any("wrong order" in error.message for error in errors)
         )
 
     def test_missing_header(self):

@@ -1,4 +1,3 @@
-
 """
 Defines the expected structure of the retail sales CSV.
 """
@@ -6,9 +5,9 @@ Defines the expected structure of the retail sales CSV.
 EXPECTED_COLUMNS = [
     "transaction_id",
     "sale_date",
-    "store_id",
     "product_id",
     "product_category",
+    "store_id",
     "quantity",
     "unit_price",
     "discount_amount",

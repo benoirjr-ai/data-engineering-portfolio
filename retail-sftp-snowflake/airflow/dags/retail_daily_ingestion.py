@@ -5,6 +5,10 @@ from airflow.sdk import dag
 from docker.types import Mount
 from airflow.providers.docker.operators.docker import DockerOperator
 
+# Absolute path of this project on the HOST machine (not inside the Airflow
+# container). DockerOperator asks the host's Docker to mount host paths.
+HOST_PROJECT_DIR = os.environ["HOST_PROJECT_DIR"]
+
 @dag(
     dag_id= "retail_daily_ingestion",
     description="Daily SFTP-to-Snowflake retail sales ingestion",
@@ -42,13 +46,13 @@ def retail_daily_ingestion():
         },
         mounts=[
             Mount(
-                source=r"C:\Users\EG\Desktop\data_engineering\data-engineering\retail-sftp-snowflake\config\known_hosts",
+                source=f"{HOST_PROJECT_DIR}/config/known_hosts",
                 target="/root/.ssh/known_hosts",
                 type="bind",
                 read_only=True,
             ),
             Mount(
-                source=r"C:\Users\EG\Desktop\data_engineering\data-engineering\retail-sftp-snowflake\data",
+                source=f"{HOST_PROJECT_DIR}/data",
                 target="/app/data",
                 type="bind",
             ),

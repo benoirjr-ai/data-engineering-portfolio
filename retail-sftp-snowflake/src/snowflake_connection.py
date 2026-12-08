@@ -45,7 +45,7 @@ def get_snowflake_connection():
           role=os.environ["SNOWFLAKE_ROLE"],
      )
 
-def test_connection():
+def check_connection():
     """Verify connectivity and the selected Snowflake context."""
 
     connection = get_snowflake_connection()
@@ -76,4 +76,4 @@ def test_connection():
 
 
 if __name__ == "__main__":
-    test_connection()
+    check_connection()

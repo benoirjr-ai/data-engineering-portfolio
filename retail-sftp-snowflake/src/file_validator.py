@@ -1,4 +1,3 @@
-
 """
 Validate a retail sales CSV before loading it into Snowflake.
 
@@ -69,6 +68,20 @@ def validate_headers(actual_columns):
             ValidationError(
                 category="SCHEMA_ERROR",
                 message="Duplicate column names detected.",
+            )
+        )
+
+    # The Snowflake loader reads columns by position, so the order of the
+    # columns must match the schema exactly. Only check it when the names
+    # themselves are valid, to avoid reporting two errors for one problem.
+    if not errors and list(actual_columns) != EXPECTED_COLUMNS:
+        errors.append(
+            ValidationError(
+                category="SCHEMA_ERROR",
+                message=(
+                    "Columns are in the wrong order. "
+                    f"Expected: {EXPECTED_COLUMNS}"
+                ),
             )
         )
 

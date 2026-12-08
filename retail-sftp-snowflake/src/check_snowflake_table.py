@@ -1,10 +1,9 @@
-
 """Verify Python access to the Snowflake raw sales table."""
 
 from src.snowflake_connection import get_snowflake_connection
 
 
-def test_sales_raw_table():
+def check_sales_raw_table():
     connection = get_snowflake_connection()
 
     try:
@@ -37,4 +36,4 @@ def test_sales_raw_table():
 
 
 if __name__ == "__main__":
-    test_sales_raw_table()
+    check_sales_raw_table()

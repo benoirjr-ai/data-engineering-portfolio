@@ -1,4 +1,3 @@
-
 # Python-generated files
 __pycache__/
 *.py[oc]
@@ -34,3 +33,11 @@ data/processed/
 
 # Airflow runtime files
 /airflow/logs/
+
+# Generated or downloaded data
+data/landing/
+data/outbound/
+data/raw/
+
+# Created by the SFTP unit tests
+test_landing/

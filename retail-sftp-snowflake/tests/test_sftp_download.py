@@ -1,4 +1,3 @@
-
 """Unit tests for downloading CSV files from SFTP."""
 
 import os
@@ -29,6 +28,16 @@ class TestSFTPDownload(unittest.TestCase):
         )
         self.temp_dir_patcher.start()
         self.addCleanup(self.temp_dir_patcher.stop)
+
+        # Pretend a trusted known_hosts file exists, so the tests do not
+        # depend on a local config/known_hosts file.
+        self.known_hosts_patcher = patch.object(
+            Path,
+            "is_file",
+            return_value=True,
+        )
+        self.known_hosts_patcher.start()
+        self.addCleanup(self.known_hosts_patcher.stop)
 
     @patch("src.sftp_download.paramiko.SSHClient")
     def test_successful_download_returns_local_path(self, mock_ssh_class):

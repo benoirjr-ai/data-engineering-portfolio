@@ -1,4 +1,3 @@
-
 """Unit tests for the SFTP ingestion runner."""
 
 import unittest
@@ -10,6 +9,21 @@ from src import run_ingestion
 
 class TestRunIngestion(unittest.TestCase):
     """Test the orchestration between SFTP and ingestion."""
+
+    def setUp(self):
+        """Keep these unit tests away from Snowflake."""
+        for name in (
+            "create_audit_record",
+            "mark_audit_success",
+            "mark_audit_failed",
+            "mark_audit_skipped",
+        ):
+            patcher = patch.object(run_ingestion, name)
+            mock = patcher.start()
+            self.addCleanup(patcher.stop)
+
+            if name == "create_audit_record":
+                mock.return_value = "attempt-test"
 
     @patch("src.run_ingestion.process_file")
     @patch("src.run_ingestion.download_from_sftp")
