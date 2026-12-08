@@ -310,7 +310,7 @@ The pipeline uses the following Snowflake objects:
 | Warehouse | `RETAIL_WH` |
 | Audit table | `INGESTION_AUDIT` |
 
-The staging and target tables use explicit column mapping, so the CSV column order is translated correctly into the Snowflake table schema. Create them with [`sql/setup.sql`](sql/setup.sql) before the first live run. The script was written from the code and has not been tested against a live account, because the Snowflake trial used during development has expired..
+The staging and target tables use explicit column mapping, so the CSV column order is translated correctly into the Snowflake table schema. Create all of these objects with [`sql/setup.sql`](sql/setup.sql) before the first live run. The script was written from the code and has not been tested against a live account, because the Snowflake trial used during development has expired.
 
 ## CSV Data Schema
 
