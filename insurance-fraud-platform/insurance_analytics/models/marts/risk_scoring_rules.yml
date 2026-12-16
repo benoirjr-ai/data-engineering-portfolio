@@ -1,0 +1,11 @@
+    meta:
+      scoring_method: >
+        Transparent rule-based analytical scoring from 0 to 10.
+        Scores are based on observable claim behavior and are
+        not a determination of fraud.
+
+      scoring_rules:
+        - "high_value_claim_count / claim_count >= 0.50: +3"
+        - "total_risk_indicators / claim_count >= 1.35: +3"
+        - "claims_last_7_days / claim_count >= 0.25: +2"
+        - "claim_count >= 50: +2"
