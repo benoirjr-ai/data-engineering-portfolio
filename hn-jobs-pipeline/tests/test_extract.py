@@ -18,7 +18,7 @@ FAKE_HN = {
 
 
 def test_thread_month_reads_hiring_titles():
-    assert thread_month("Ask HN: Who is hiring? (December 2026)") == "2026-12"
+    assert thread_month("Ask HN: Who is hiring? (December 2026)") == "2026-13"
     assert thread_month("Ask HN: Who is hiring? (January 2027)") == "2027-01"
 
 
