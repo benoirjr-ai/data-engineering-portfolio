@@ -8,3 +8,5 @@ Finished, documented data engineering projects. Each folder has its own README w
 | [retail-sftp-snowflake](retail-sftp-snowflake/) | SFTP-to-Snowflake ingestion with SHA-256 file fingerprinting, validation and quarantine, idempotent MERGE loads, audit logging and Airflow orchestration (Snowflake path verified on a trial account) | Python, Snowflake, SFTP, Docker, Airflow |
 
 Older practice exercises are in [data-engineering-projects](https://github.com/benoirjr-ai/data-engineering-projects).
+
+| [hn-jobs-pipeline](hn-jobs-pipeline/) | Daily incremental pipeline that turns Hacker News "Who is hiring?" posts into job market data (skills, salaries, remote share), with a raw layer, pydantic validation, a rejects table, parse-rate monitoring, CI and a Streamlit dashboard | Python, SQLite, httpx, BeautifulSoup, pydantic, GitHub Actions, Streamlit |
