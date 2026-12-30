@@ -1,0 +1,7 @@
+# Used by Streamlit Community Cloud. Keep the versions in step with pyproject.toml.
+altair>=6.4.0
+beautifulsoup4>=4.15.0
+httpx>=0.29.0
+pandas>=3.1.2
+pydantic>=2.14.4
+streamlit>=1.69.0
