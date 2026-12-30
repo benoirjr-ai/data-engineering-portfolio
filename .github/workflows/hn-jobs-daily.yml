@@ -15,7 +15,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: hn-jobs-pipeline
@@ -30,10 +30,14 @@ jobs:
       - name: Download the latest database
         run: |
           mkdir -p data
-          if gh release view hn-jobs-data --repo "$REPO" > /dev/null 2>&1; then
+          if gh release view hn-jobs-data --repo "$REPO" > /dev/null 2> /tmp/release-error.txt; then
             gh release download hn-jobs-data --repo "$REPO" --pattern jobs.db --dir data
-          else
+          elif grep -qi "release not found" /tmp/release-error.txt; then
             echo "No data release yet: starting with an empty database (first run backfills 12 months)."
+          else
+            # Any other error must stop here, or an empty database would replace the good one.
+            cat /tmp/release-error.txt
+            exit 1
           fi
 
       - name: Run the pipeline
@@ -44,4 +48,11 @@ jobs:
           gh release view hn-jobs-data --repo "$REPO" > /dev/null 2>&1 || \
             gh release create hn-jobs-data --repo "$REPO" --title "hn-jobs-pipeline data" \
               --notes "Latest SQLite database, updated daily by GitHub Actions."
-            gh release upload hn-jobs-data data/jobs.db --repo "$REPO" --clobber 
+            gh release upload hn-jobs-data data/jobs.db --repo "$REPO" --clobber
+
+      - name: Keep the failed database for investigation
+        if: failure() && hashFiles('hn-jobs-pipeline/data/jobs.db') != ''
+        run: |
+          # Saved under another name: the last good jobs.db stays untouched.
+          cp data/jobs.db data/jobs-failed.db
+          gh release upload hn-jobs-data data/jobs-failed.db --repo "$REPO" --clobber

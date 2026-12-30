@@ -29,8 +29,18 @@ def find_hiring_threads(client, months):
     return threads
 
 
-def extract(conn, client, months=1):
-    threads = find_hiring_threads(client, months)
+def check_threads(threads, now=None):
+    """Fail loudly if hiring threads are missing, instead of reporting an empty success."""
+    if not threads:
+        raise RuntimeError("No 'Who is hiring?' threads found. Did the title format change?")
+    now = now or datetime.now(timezone.utc)
+    newest = datetime.fromtimestamp(max(thread["time"] for thread in threads), tz=timezone.utc)
+    age = (now - newest).days
+    if age > config.MAX_THREAD_AGE_DAYS:
+        raise RuntimeError(f"Newest hiring thread is {age} days old. Did the title format change?")
+
+
+def extract(conn, client, threads):
     posts_new = 0
     for thread in threads:
         posted_at = datetime.fromtimestamp(thread["time"], tz=timezone.utc).isoformat()

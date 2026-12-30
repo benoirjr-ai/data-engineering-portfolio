@@ -1,8 +1,15 @@
+import re
 from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 NOT_COMPANIES = {"seeking work", "seeking freelancer"}
+# Some posts start with the job instead of the company.
+JOB_TEXT = re.compile(
+    r"\b(engineers?|developers?|designers?|analysts?|scientists?|managers?|editor|hiring|wanted"
+    r"|looking for|full[- ]?time|part[- ]?time|remote|on-?site)\b",
+    re.IGNORECASE,
+)
 
 
 class JobPosting(BaseModel):
@@ -12,6 +19,7 @@ class JobPosting(BaseModel):
     posted_at: datetime
     company: str = Field(min_length=2, max_length=80)
     role: str | None = None
+    seniority: str | None = None
     location: str | None = None
     remote: bool = False
     hybrid: bool = False
@@ -27,6 +35,8 @@ class JobPosting(BaseModel):
     def company_must_be_a_name(cls, value):
         if value.lower() in NOT_COMPANIES:
             raise ValueError(f"'{value}' is not a company name")
+        if JOB_TEXT.search(value):
+            raise ValueError("company looks like a job title")
         return value
 
     @model_validator(mode="after")

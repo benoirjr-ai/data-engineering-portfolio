@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS postings (
     posted_at      TEXT NOT NULL,
     company        TEXT NOT NULL,
     role           TEXT,
+    seniority      TEXT,
     location       TEXT,
     remote         INTEGER NOT NULL,
     hybrid         INTEGER NOT NULL,
@@ -138,9 +139,9 @@ def save_posting(conn, posting):
     row["transformed_at"] = now_utc()
     conn.execute(
         """
-        INSERT INTO postings (id, thread_id, month, posted_at, company, role, location,
+        INSERT INTO postings (id, thread_id, month, posted_at, company, role, seniority, location,
                               remote, hybrid, onsite, job_type, salary_min, salary_max, currency, transformed_at)
-        VALUES (:id, :thread_id, :month, :posted_at, :company, :role, :location,
+        VALUES (:id, :thread_id, :month, :posted_at, :company, :role, :seniority, :location,
                 :remote, :hybrid, :onsite, :job_type, :salary_min, :salary_max, :currency, :transformed_at)
         """,
         row,
@@ -159,12 +160,16 @@ def save_reject(conn, post_id, thread_id, reason, header):
 
 
 
-NEW_RUN_COLUMNS = {"command": "TEXT", "accepted": "INTEGER",
-                   "rejected": "INTEGER", "parse_rate": "REAL",}
+# Columns added after the first release, so older databases get them too.
+NEW_COLUMNS = {
+    "runs": {"command": "TEXT", "accepted": "INTEGER", "rejected": "INTEGER", "parse_rate": "REAL"},
+    "postings": {"seniority": "TEXT"},
+}
 
 
 def migrate(conn):
-    existing = {row["name"] for row in conn.execute("PRAGMA table_info(runs)")}
-    for name, sql_type in NEW_RUN_COLUMNS.items():
-        if name not in existing:
-            conn.execute(f"ALTER TABLE runs ADD COLUMN {name} {sql_type}")
+    for table, columns in NEW_COLUMNS.items():
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for name, sql_type in columns.items():
+            if name not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")

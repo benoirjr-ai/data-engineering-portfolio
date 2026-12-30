@@ -1,7 +1,10 @@
+from datetime import datetime, timezone
+
 import httpx
+import pytest
 
 from jobpipe import db
-from jobpipe.extract import extract
+from jobpipe.extract import check_threads, extract, find_hiring_threads
 from jobpipe.hn_client import HNClient
 
 from jobpipe.extract import thread_month
@@ -39,11 +42,29 @@ def make_fake_client(calls):
 def test_extract_is_incremental(tmp_path):
     conn = db.connect(tmp_path / "test.db")
 
-    first = extract(conn, make_fake_client([]), months=1)
+    client = make_fake_client([])
+    first = extract(conn, client, find_hiring_threads(client, 1))
     assert first == {"threads_seen": 1, "posts_new": 2}
 
     calls = []
-    second = extract(conn, make_fake_client(calls), months=1)
+    client = make_fake_client(calls)
+    second = extract(conn, client, find_hiring_threads(client, 1))
     assert second == {"threads_seen": 1, "posts_new": 0}
     assert "item/201" not in calls
     assert conn.execute("SELECT COUNT(*) FROM raw_posts").fetchone()[0] == 2
+
+
+def test_missing_or_old_threads_fail():
+    thread = {"time": datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp()}
+    check_threads([thread], now=datetime(2027, 1, 4, tzinfo=timezone.utc))
+    with pytest.raises(RuntimeError, match="No 'Who is hiring"):
+        check_threads([])
+    with pytest.raises(RuntimeError, match="days old"):
+        check_threads([thread], now=datetime(2027, 2, 1, tzinfo=timezone.utc))
+
+
+def test_invalid_json_is_retried(monkeypatch):
+    monkeypatch.setattr("jobpipe.hn_client.time.sleep", lambda seconds: None)
+    responses = [httpx.Response(200, text="<html>oops"), httpx.Response(200, json={"id": 1})]
+    transport = httpx.MockTransport(lambda request: responses.pop(0))
+    assert HNClient(base_url="https://fake.test", transport=transport).item(1) == {"id": 1}

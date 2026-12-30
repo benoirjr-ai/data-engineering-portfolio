@@ -40,6 +40,7 @@ def clean_company(raw):
     return name.strip(" :-,")
 
 
+NOT_REMOTE = re.compile(r"\b(?:no|not|non)[ -]remote\b", re.IGNORECASE)
 REMOTE = re.compile(r"\bremote\b", re.IGNORECASE)
 HYBRID = re.compile(r"\bhybrid\b", re.IGNORECASE)
 ONSITE = re.compile(r"\bon-?site\b|\bin[- ]office\b|\bin[- ]person\b",
@@ -52,7 +53,7 @@ JOB_TYPES = {
     "internship": re.compile(r"\bintern(ship)?s?\b", re.IGNORECASE),
 
 }
-TAGS = [REMOTE, HYBRID, ONSITE, *JOB_TYPES.values()]
+MAX_ROLE_LENGTH = 100  # longer parts are sentences, not job titles
 
 
 ROLE_WORDS = re.compile(
@@ -77,25 +78,43 @@ def looks_like_location(part):
 
 
 
+SENIORITY = {
+    "intern": re.compile(r"\bintern(ship)?s?\b", re.IGNORECASE),
+    "junior": re.compile(r"\b(junior|jr|entry[- ]level|new grad)\b", re.IGNORECASE),
+    "mid": re.compile(r"\bmid([- ]?level)?\b", re.IGNORECASE),
+    "senior": re.compile(r"\b(senior|sr)\b", re.IGNORECASE),
+    # "Chief of Staff" and "Member of Technical Staff" are not staff-level titles.
+    "staff": re.compile(r"(?<!chief of )(?<!technical )\bstaff\b|\bprincipal\b", re.IGNORECASE),
+    "lead": re.compile(r"\blead\b|\bhead of\b|\bdirector\b|\bvp\b|\bengineering manager\b", re.IGNORECASE),
+}
+
+
+def parse_seniority(role):
+    """Return the level only when the title names exactly one; otherwise leave it out."""
+    levels = [name for name, pattern in SENIORITY.items() if pattern.search(role or "")]
+    return levels[0] if len(levels) == 1 else None
+
+
 def parse_header(parts):
     header = " | ".join(parts)
     result = {
         "company": clean_company(parts[0]),
         "role": None,
         "location": None,
-        "remote": bool(REMOTE.search(header)),
+        "remote": bool(REMOTE.search(NOT_REMOTE.sub("", header))),
         "hybrid": bool(HYBRID.search(header)),
         "onsite": bool(ONSITE.search(header)),
         "job_type": next((name for name, pattern in JOB_TYPES.items()\
                           if pattern.search(header)), None),
     }
     for part in parts[1:]:
-        if result["role"] is None and ROLE_WORDS.search(part):
-            result["role"] = part.strip("[] ")
-        elif any(pattern.search(part) for pattern in TAGS) or URL.search(part):
-            continue
-        elif result["location"] is None and looks_like_location(part):
-            result["location"] = part
+        # Links go first: a URL like /jobs/head-of-product is not a job title.
+        text = URL.sub("", part).strip("[] -\u2013:")
+        if result["role"] is None and len(text) <= MAX_ROLE_LENGTH and ROLE_WORDS.search(text):
+            result["role"] = text
+        elif result["location"] is None and looks_like_location(text):
+            result["location"] = text
+    result["seniority"] = parse_seniority(result["role"])
 
     return result
 
@@ -108,7 +127,13 @@ SALARY = re.compile(
 )
 
 CURRENCIES = {"$": "USD", "€": "EUR", "£": "GBP"}
-OTHER_DOLLARS = re.compile(r"CA|AU|NZ|SG|HK")
+FOREIGN_BEFORE = re.compile(r"(?:CAD|AUD|NZD|SGD|HKD)\s?$|\b(?:CA|AU|NZ|SG|HK|C|A|S|R)$")
+FOREIGN_AFTER = re.compile(r"\s*\(?(?:CAD|AUD|NZD|SGD|HKD)\b")
+
+# Total pay and on-target earnings are not base salaries. "$120k-$140k base, OTE $160k" is fine.
+TOTAL_PAY_BEFORE = re.compile(r"\b(?:OTE|TC|total (?:annual )?comp(?:ensation)?)\b\W{0,3}$", re.IGNORECASE)
+TOTAL_PAY_AFTER = re.compile(r"(?:(?!\bbase\b)[^\n|+]){0,20}\b(?:OTE|TC|total (?:annual )?comp)", re.IGNORECASE)
+NOT_ANNUAL = re.compile(r"\s*(?:/|per\b)\s*(?:month|mo\b|week|day)", re.IGNORECASE)
 
 
 def to_number(digits, has_k):
@@ -116,27 +141,37 @@ def to_number(digits, has_k):
     return value * 1000 if has_k else value
 
 
-def parse_salary(text):
-    match = SALARY.search(text)
-    if not match:
-        return None
-    nearby = text[max(0, match.start() - 2):match.start()] +\
-    text[match.end():match.end() + 5]
-    if OTHER_DOLLARS.search(nearby):
-        return None
-    high = to_number(match["high"], match["high_k"])
-    low = to_number(match["low"], match["low_k"] or match["high_k"])
-    if not (20_000 <= low <= high <= 1_000_000):
-        return None
-    return {"salary_min": low, "salary_max": high, "currency": CURRENCIES[match["currency"]]}
+def is_clear_base_salary(text, match):
+    before = text[max(0, match.start() - 25):match.start()]
+    return not (
+        FOREIGN_BEFORE.search(before)
+        or FOREIGN_AFTER.match(text, match.end())
+        or TOTAL_PAY_BEFORE.search(before)
+        or TOTAL_PAY_AFTER.match(text, match.end())
+        or NOT_ANNUAL.match(text, match.end())
+    )
 
+
+def parse_salary(text):
+    """Return the first clear annual base range in the post, or None."""
+    for match in SALARY.finditer(text):
+        if not is_clear_base_salary(text, match):
+            continue
+        high = to_number(match["high"], match["high_k"])
+        low = to_number(match["low"], match["low_k"] or match["high_k"])
+        if 20_000 <= low <= high <= 1_000_000:
+            return {"salary_min": low, "salary_max": high, "currency": CURRENCIES[match["currency"]]}
+    return None
 
 
 SKILLS = {
     "python": r"\bpython\b",
     "javascript": r"\bjavascript\b",
     "typescript": r"\btypescript\b",
-    "go": r"\b[Gg]olang\b|[,(/]\s?Go\b|\bGo[,)/]",
+    "go": (  # "go" is also a verb, so it needs a clue next to it
+        r"\b[Gg]olang\b|[,(/]\s?Go\b(?!\s+to\b|-)"
+        r"|\bGo(?=\s*(?:[,.;)/+&|\n]|$|(?:and|or|[Ee]ngineers?|[Dd]evelopers?|microservices)\b))"
+    ),
     "rust": r"\brust\b",
     "java": r"\bjava\b",
     "ruby": r"\bruby\b|\brails\b",

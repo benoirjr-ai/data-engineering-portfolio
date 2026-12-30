@@ -1,4 +1,4 @@
-import json
+import pytest
 
 from jobpipe import db
 
@@ -8,6 +8,7 @@ from jobpipe.transform import (
      header_parts,
      clean_company,
      parse_salary,
+     parse_seniority,
      find_skills
 )
 
@@ -124,3 +125,50 @@ def test_transform_all_sorts_posts_and_is_repeatable(tmp_path):
     assert (row["company"], row["salary_min"], row["remote"]) == ("Acme", 150000, 1)
     skills = [r["skill"] for r in conn.execute("SELECT skill FROM posting_skills")]
     assert skills == ["python"]
+
+
+@pytest.mark.parametrize("part", ["Remote (US)", "NYC area (hybrid)"])
+def test_location_is_kept_next_to_work_mode(part):
+    assert parse_header(["Acme", "Engineer", part])["location"] == part
+
+
+def test_urls_and_sentences_are_not_roles():
+    parts = ["Acme", "https://acme.com/open-roles", "Backend Engineer https://acme.com/jobs"]
+    assert parse_header(parts)["role"] == "Backend Engineer"
+    assert parse_header(["Acme", "We hire engineers " * 10])["role"] is None
+
+
+def test_not_remote_is_not_remote():
+    assert parse_header(["Acme", "ONSITE (in person, not remote)"])["remote"] is False
+
+
+@pytest.mark.parametrize("text", [
+    "C$120k-140k", "CAD $120k-$150k", "AUD$120k-150k", "CA$145K-215K",
+    "$280K-$330K TC", "$225K-$335K USD/year OTE", "Total comp: $150k-$250k", "$150-$180K total annual comp",
+    "$20k-$30k/month",
+])
+def test_unclear_salaries_are_left_out(text):
+    assert parse_salary(text) is None
+
+
+@pytest.mark.parametrize("text", [
+    "$150k-$200k | CA", "US$150k-$200k", "$75-150/hour, or $150k-$200k",
+    "$150k-$200k base + bonus, OTE $300k", "$150k-$200k + OTE $300k",
+])
+def test_clear_salaries_are_kept(text):
+    assert parse_salary(text) == {"salary_min": 150000, "salary_max": 200000, "currency": "USD"}
+
+
+def test_go_needs_context():
+    assert find_skills("Python and Go.") == ["go", "python"]
+    assert find_skills("Go and Rust") == ["go", "rust"]
+    assert find_skills("Ready, Go to our site. Go-to-market") == []
+
+
+@pytest.mark.parametrize("role, expected", [
+    ("Senior Backend Engineer", "senior"), ("Sr. Engineer", "senior"), ("Principal Engineer", "staff"),
+    ("Head of Product", "lead"), ("Software Engineer", None), (None, None),
+    ("Senior/Staff Engineer", None), ("Chief of Staff", None), ("Member of Technical Staff", None),
+])
+def test_seniority_needs_one_clear_level(role, expected):
+    assert parse_seniority(role) == expected

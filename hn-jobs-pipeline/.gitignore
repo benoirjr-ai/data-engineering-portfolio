@@ -10,3 +10,7 @@ wheels/
 .venv
 
 data/
+
+# Local AI tooling
+.claude/
+graphify-out/

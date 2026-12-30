@@ -39,7 +39,7 @@ class HNClient:
                 response.raise_for_status()
                 return response.json()
             
-            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+            except (httpx.TransportError, httpx.HTTPStatusError, ValueError) as exc:  # ValueError: invalid JSON
                 permanent = (isinstance(exc, httpx.HTTPStatusError)
                              and exc.response.status_code not in RETRYABLE_STATUS)
                 if permanent or attempt == self.max_retries:
