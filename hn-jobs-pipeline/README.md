@@ -10,7 +10,7 @@ out rather than show it wrong.**
 
 ![Dashboard with filters, key numbers and skill trends](docs/dashboard.png)
 
-**Live dashboard:** LIVE_URL_HERE. Free Streamlit apps sleep when unused, so the first visit may
+**Live dashboard:** https://hn-job-market-tracker.streamlit.app/. Free Streamlit apps sleep when unused, so the first visit may
 take about 30 seconds to wake it.
 
 ## Contents

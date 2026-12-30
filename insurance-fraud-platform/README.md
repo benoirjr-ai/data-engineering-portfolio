@@ -1,521 +1,226 @@
 ﻿# Insurance Fraud Detection Data Platform
 
-A local-first, end-to-end streaming data platform for processing insurance claims, validating incoming events, detecting duplicate or invalid records, enriching claims with fraud-risk indicators, and producing analytical insights through dbt and an interactive dashboard.
+A local, end-to-end streaming data platform for insurance claims. Synthetic claims flow through Kafka, are validated and deduplicated, enriched with Spark, stored as Parquet, loaded into DuckDB, modelled with dbt and explored in a Streamlit dashboard.
 
-The project is designed to demonstrate production-oriented data engineering concepts using a lightweight local environment that can later be migrated to AWS.
+The risk score is an **analytical demonstration**, not a fraud decision system. The data is synthetic.
 
----
-
-## 🚀 Project Overview
-
-Insurance companies process large volumes of claims from different sources. Before claims can be analyzed for potential fraud, the data needs to be:
-
-* reliably ingested
-* validated
-* deduplicated
-* routed when invalid
-* processed in real time
-* enriched with analytical features
-* stored for downstream analytics
-* transformed into business-ready models
-* presented to analysts
-
-This project implements that workflow as a complete streaming data platform.
-
-### Core pipeline
+## Pipeline
 
 ```text
-Faker Claim Generator
-        │
-        ▼
-      Kafka
-        │
-        ▼
-Validation + Deduplication
-        │
-   ┌────┴─────────────┐
-   │                  │
- Valid          Invalid / Duplicate
-   │                  │
-   ▼                  ▼
-Validated             DLQ
- Topic
-   │
-   ▼
-PySpark Structured Streaming
-   │
-   ▼
-Enriched Parquet
-   │
-   ▼
-DuckDB Warehouse
-   │
-   ▼
-dbt Transformations
-   │
-   ├───────────────┐
-   ▼               ▼
-Analytics      Streamlit
-Report         Dashboard
+Claim generator (Faker)
+        |
+        v
+  Kafka: insurance.claims
+        |
+        v
+Consumer: validation + duplicate check
+        |
+   +----+---------------------+
+   |                          |
+ valid                invalid / duplicate
+   |                          |
+   v                          v
+insurance.claims.validated   insurance.claims.dlq
+   |
+   v
+Spark Structured Streaming (Docker)  ->  Parquet (output/enriched_claims)
+   |
+   v
+DuckDB warehouse  ->  dbt models + tests  ->  CLI report / Streamlit dashboard
 ```
 
----
+## What this project demonstrates
 
-## 🎯 Project Goals
+- **Reliable consumption.** Offsets are committed manually, only after a claim has been delivered to its output topic (validated or DLQ). A failed delivery is not committed and is retried.
+- **Poison-message handling.** Undecodable bytes, non-JSON payloads and wrongly typed fields go to the dead-letter queue instead of crashing the consumer.
+- **Verified delivery.** In a controlled run of 1,000 claims: validated +917, DLQ +83, total 1,000, consumer lag 0.
+- **Streaming enrichment.** Spark adds claim-amount band, incident age, reporting delay and risk indicators. A run read all 1,813 retained validated messages and wrote 1,813 Parquet rows with 1,813 distinct claim IDs.
+- **Data-quality gates in dbt.** 42 dbt checks, including a regression test that fails if the scoring rules stop separating customers (all customers in one risk level). dbt then skips every downstream model.
 
-The project demonstrates how to build a complete data pipeline capable of:
+## Tech stack
 
-* streaming events through Kafka
-* validating incoming claim data
-* detecting duplicate claims
-* separating invalid records through a dead-letter queue
-* processing streaming data with PySpark
-* generating fraud-related features
-* storing enriched data as Parquet
-* loading analytical data into DuckDB
-* transforming data with dbt
-* testing data quality
-* calculating customer-level risk indicators
-* exposing results through an interactive dashboard
+Python 3.13, Apache Kafka (KRaft, single node), confluent-kafka, Apache Spark 3.5.8 (PySpark Structured Streaming, run in Docker), Parquet, DuckDB, dbt (dbt-duckdb), Streamlit, Docker Compose, uv, pytest.
 
----
-
-## 🏗️ Architecture
-
-![Insurance Fraud Detection Platform Architecture](docs/insurance-fraud-platform.png)
-
-### 1. Claim generation
-
-Synthetic insurance claims are generated using Faker.
-
-Each claim contains information such as:
-
-* claim ID
-* customer ID
-* customer name
-* claim type
-* claim amount
-* country
-* incident date
-* claim creation timestamp
-
-The generator allows the pipeline to be tested without exposing real customer information.
-
-### 2. Kafka ingestion
-
-Claims are published to Kafka through the:
+## Project structure
 
 ```text
-insurance.claims
-```
-
-topic.
-
-Kafka provides the event-streaming layer between claim generation and downstream processing.
-
-### 3. Validation and deduplication
-
-The Kafka consumer validates incoming claims before they enter the analytical pipeline.
-
-Validation checks include:
-
-* required identifiers
-* customer information
-* claim type
-* claim amount
-* country
-* incident date
-* creation timestamp
-
-Invalid or malformed claims are routed to:
-
-```text
-insurance.claims.dlq
-```
-
-Duplicate detection prevents the same claim from being processed repeatedly.
-
-Valid claims are published to:
-
-```text
-insurance.claims.validated
-```
-
-### 4. PySpark streaming
-
-PySpark Structured Streaming consumes validated claims from Kafka.
-
-The streaming layer converts the raw event fields into typed data and calculates additional analytical features.
-
-Examples include:
-
-* claim amount band
-* incident age
-* reporting delay
-* high-value claim indicator
-* weekend incident indicator
-* long reporting delay indicator
-* risk indicator count
-
-The enriched records are written to Parquet.
-
-### 5. DuckDB analytical warehouse
-
-The Parquet data is loaded into DuckDB for analytical querying.
-
-DuckDB provides a lightweight local analytical warehouse without requiring a separate database server.
-
-The warehouse contains both the original claim attributes and the features generated by Spark.
-
-### 6. dbt transformation layer
-
-dbt transforms the warehouse data into analytical models.
-
-The project contains staging and mart models for areas such as:
-
-* claim summaries
-* fraud features
-* fraud risk scores
-* investigation candidates
-* risk-level summaries
-
-The dbt project also includes automated data-quality tests.
-
-### 7. Analytics and dashboard
-
-The processed data is exposed through two interfaces.
-
-**CLI analytics report**
-
-```text
-warehouse/dashboard_report.py
-```
-
-Provides a terminal-based summary of:
-
-* total customers
-* total claims
-* total claim value
-* risk levels
-* high-risk customers
-* investigation candidates
-
-**Interactive dashboard**
-
-```text
-dashboard/app.py
-```
-
-Provides a web-based interface for exploring the fraud-risk analytics.
-
----
-
-## 🧠 Fraud-Risk Features
-
-The project currently derives several indicators from claim behavior.
-
-| Feature                | Description                                         |
-| ---------------------- | --------------------------------------------------- |
-| `claim_amount_band`    | Categorizes claims into LOW, MEDIUM, or HIGH        |
-| `incident_age_days`    | Days since the incident                             |
-| `reporting_delay_days` | Time between incident and claim creation            |
-| `high_value_claim`     | Identifies high-value claims                        |
-| `weekend_incident`     | Identifies incidents occurring on weekends          |
-| `long_reporting_delay` | Identifies reporting delays greater than seven days |
-| `risk_indicator_count` | Counts triggered risk indicators                    |
-
-These indicators are combined downstream to support customer-level risk analysis.
-
-The project is intended as a **data engineering demonstration**, not as a production insurance fraud decision system.
-
----
-
-## 🧪 Data Quality
-
-Data quality is handled at multiple stages.
-
-### Streaming validation
-
-Invalid claims are rejected before entering the validated stream.
-
-### Dead-letter queue
-
-Malformed or invalid events are preserved separately in Kafka:
-
-```text
-insurance.claims.dlq
-```
-
-This allows problematic records to be investigated without stopping the main pipeline.
-
-### dbt tests
-
-The dbt project includes automated tests covering the analytical models.
-
-Current end-to-end dbt verification:
-
-```text
-PASS=41
-WARN=0
-ERROR=0
-SKIP=0
-NO-OP=0
-REUSED=0
-TOTAL=41
-```
-
----
-
-## 📊 Verified Pipeline Results
-
-The current local dataset successfully produced:
-
-```text
-Total customers:       50
-Total claims:          188
-Total claim value:     2,466,357.28
-High-risk customers:   25
-```
-
-The pipeline has been verified across the major stages:
-
-* Kafka ingestion
-* consumer validation
-* duplicate detection
-* DLQ routing
-* validated Kafka topic
-* PySpark streaming
-* Parquet output
-* Spark batch reading
-* DuckDB warehouse loading
-* dbt transformations and tests
-* CLI analytics
-* interactive dashboard
-
----
-
-## 🛠️ Technology Stack
-
-| Layer                 | Technology             |
-| --------------------- | ---------------------- |
-| Language              | Python                 |
-| Event generation      | Faker                  |
-| Streaming platform    | Apache Kafka           |
-| Stream processing     | Apache Spark / PySpark |
-| Storage format        | Apache Parquet         |
-| Analytical warehouse  | DuckDB                 |
-| Transformation        | dbt                    |
-| Dashboard             | Streamlit              |
-| Containers            | Docker                 |
-| Dependency management | uv                     |
-| Testing               | pytest                 |
-| Operating environment | Local Docker / Windows |
-
----
-
-## 📁 Project Structure
-
-```text
-fraud-detection-pipeline/
-
-├── dashboard/
-│   └── app.py
-│
-├── insurance_analytics/
-│   ├── models/
-│   │   ├── staging/
-│   │   └── marts/
-│   ├── dbt_project.yml
-│   └── ...
-│
+insurance-fraud-platform/
 ├── producer/
-│   ├── claim_generator.py
-│   ├── consumer.py
-│   ├── duplicate_checker.py
-│   ├── logging_config.py
-│   ├── producer.py
-│   └── validator.py
-│
+│   ├── claim_generator.py     synthetic claim generation
+│   ├── producer.py            publishes claims to Kafka
+│   ├── create_topics.py       creates the three topics (idempotent)
+│   ├── consumer.py            validate, deduplicate, route, commit offsets
+│   ├── dlq_consumer.py        prints rejected claims from the DLQ (inspection tool)
+│   ├── validator.py           claim validation rules
+│   ├── duplicate_checker.py   in-memory duplicate detection
+│   └── logging_config.py
 ├── spark/
-│   ├── claims_analytics.py
-│   ├── docker_kafka_stream.py
-│   └── read_parquet.py
-│
+│   ├── docker_kafka_stream.py streaming job: Kafka -> enrichment -> Parquet
+│   ├── claims_analytics.py    batch analytics over the Parquet output
+│   ├── validate_parquet.py    checks the Parquet output
+│   ├── read_parquet.py        inspection utility
+│   └── test_spark.py          local Spark smoke test (needs Java installed)
 ├── warehouse/
-│   ├── dashboard_report.py
-│   ├── load_claims.py
+│   ├── load_claims.py         Parquet -> DuckDB
+│   ├── dashboard_report.py    CLI analytics report
 │   ├── queries.sql
 │   └── run_queries.py
-│
+├── insurance_analytics/       dbt project (staging, marts, tests, profiles.yml)
+├── dashboard/app.py           Streamlit dashboard
+├── tools/
+│   ├── topic_offsets.py       start/end/retained offsets per topic
+│   ├── count_parquet.py       rows vs distinct claims in the Parquet output
+│   └── score_distribution.py  distribution of the risk-score inputs
 ├── tests/
-│   ├── unit/
-│   └── integration/
-│
+│   ├── unit/                  fast tests, no Kafka needed
+│   └── integration/           need the Docker stack and topics
+├── docs/                      architecture diagram
 ├── docker-compose.yml
 ├── pyproject.toml
-├── uv.lock
-├── .env.example
-├── .gitignore
-└── README.md
+└── uv.lock
 ```
 
----
+## Running the project
 
-## 💻 Running the Project
+Commands are for **PowerShell**. Run them from the project root unless noted.
 
-### Prerequisites
+**Prerequisites:** Docker Desktop, Python 3.13+, uv, Git. Java is *not* required, because Spark runs inside Docker.
 
-* Docker Desktop
-* Python 3.13+
-* uv
-* Git
+### 1. Install and start Kafka
 
-### Install dependencies
-
-```bash
+```powershell
 uv sync
-```
-
-### Start Kafka
-
-```bash
 docker compose up -d
+uv run python -m producer.create_topics
 ```
 
-### Run the consumer
+`create_topics` creates `insurance.claims`, `insurance.claims.validated` and `insurance.claims.dlq`, and is safe to run again.
 
-Start the consumer first so that it is ready to receive incoming claims.
+### 2. Run the consumer, then the producer
 
-In one terminal:
+Terminal 1:
 
-```bash
+```powershell
 uv run python -m producer.consumer
 ```
 
-### Run the producer
+Terminal 2:
 
-In another terminal:
-
-```bash
-uv run python -m producer.producer --claims 10 --interval 0
+```powershell
+uv run python -m producer.producer --claims 100 --interval 0
 ```
 
-### Run the PySpark streaming pipeline
+### 3. Check offsets and lag
 
-The Spark streaming workload runs inside Docker to provide a consistent Spark/Hadoop runtime.
+```powershell
+uv run python tools/topic_offsets.py
+docker exec insurance_kafka kafka-consumer-groups --bootstrap-server kafka:29092 --describe --group insurance-claims-consumer
+```
 
-```bash
-docker run --rm \
-  --network fraud-detection-pipeline_default \
-  -e PYTHONPATH=/opt/spark-apps \
-  -v "${PWD}:/opt/spark-apps" \
-  spark:3.5.8-scala2.12-java11-ubuntu \
-  /opt/spark/bin/spark-submit \
-  --master local[2] \
-  --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0 \
+`LAG` should be 0 once the consumer has caught up. Kafka keeps messages for 24 hours (`KAFKA_LOG_RETENTION_HOURS`), so the *end* offset only grows while the *retained* count (end minus start) can shrink.
+
+### 4. Run the Spark streaming job
+
+```powershell
+docker run --rm `
+  --network fraud-detection-pipeline_default `
+  -e PYTHONPATH=/opt/spark-apps `
+  -v "${PWD}:/opt/spark-apps" `
+  spark:3.5.8-scala2.12-java11-ubuntu `
+  /opt/spark/bin/spark-submit `
+  --master "local[2]" `
+  --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.8 `
   /opt/spark-apps/spark/docker_kafka_stream.py
 ```
 
-The streaming job writes enriched claims to:
+This is a streaming job and does not stop by itself. Wait until the log says `Spark streaming query started successfully.`, give it a minute to catch up, then press Ctrl+C. It writes Parquet to `output/enriched_claims/` and keeps its checkpoint in `checkpoints/`, so a restart resumes instead of re-reading everything. Both folders are git-ignored.
 
-```text
-spark/output/enriched_claims/
+Check the result:
+
+```powershell
+uv run python tools/count_parquet.py
 ```
 
-### Load the warehouse
+`rows` should equal `distinct_claims`, and should match the `retained` count of `insurance.claims.validated` from `topic_offsets.py`.
 
-```bash
+### 5. Load the warehouse and run dbt
+
+```powershell
 uv run python -m warehouse.load_claims
-```
-
-### Run dbt
-
-```bash
 cd insurance_analytics
 uv run dbt debug
 uv run dbt build
+cd ..
 ```
 
-### Run the interactive dashboard
+`insurance_analytics/profiles.yml` points dbt at `warehouse/insurance_analytics.duckdb`.
 
-From the project root:
+### 6. Report and dashboard
 
-```bash
+```powershell
+uv run python -m warehouse.dashboard_report
 uv run streamlit run dashboard/app.py
 ```
 
----
+## Verified results
 
-## 🧪 Testing
+From a local run of this pipeline on synthetic data:
 
-Run the complete Python test suite:
+| Stage | Result |
+|---|---|
+| Consumer routing (1,000 claims) | 917 validated + 83 DLQ = 1,000, lag 0 |
+| Spark output | 1,813 rows, 1,813 distinct claims (= retained validated messages) |
+| Warehouse | 40 customers, 1,813 claims, 23,364,985.56 total claim value |
+| Risk levels | 4 HIGH, 8 MEDIUM, 28 LOW |
+| dbt | 42 tests and models, 0 errors |
+| pytest (default run) | 32 unit tests passed |
 
-```bash
-uv run pytest
+## Risk scoring
+
+The score runs from 0 to 10 and is built from **rates** rather than raw counts, so a customer is not flagged just for having many claims:
+
+| Rule | Points |
+|---|---|
+| high-value claims / claims >= 0.50 | +3 |
+| risk indicators / claims >= 1.35 | +3 |
+| claims in the last 7 days / claims >= 0.25 | +2 |
+| claim count >= 50 | +2 |
+
+Levels: LOW 0-2, MEDIUM 3-5, HIGH 6-10.
+
+An earlier version used absolute thresholds (for example `claim_count >= 5`). Those were tuned for about 4 claims per customer. With about 45 claims per customer, all 40 customers scored HIGH while the dbt tests still passed. The rules were rewritten around rates after looking at the actual distributions (`tools/score_distribution.py`), and a dbt test now fails if the levels collapse.
+
+The thresholds are calibrated to this synthetic data. The generator draws claims uniformly at random, so there are no real fraud patterns in it. A real dataset would need re-calibration, ideally with percentile-based cutoffs.
+
+## Testing
+
+```powershell
+uv run pytest                  # unit tests only (default)
+uv run pytest -m integration   # integration tests: need Docker stack and topics
 ```
 
-The project contains both unit and integration tests covering:
+Integration tests are marked automatically and excluded from the default run, so `uv run pytest` works without Kafka. Unit tests mock Kafka, so they run in well under a second.
 
-* claim validation
-* date validation
-* duplicate detection
-* producer behavior
-* consumer behavior
-* malformed events
-* invalid claims
-* missing fields
-* routing to the correct Kafka topic
+Unit tests cover validation rules, duplicate detection, routing to validated/DLQ, failed-delivery retry, poison messages, topic creation and manual offset commits.
 
----
+## Known limitations
 
-## 🔄 Future AWS Architecture
+- **At-least-once delivery.** The consumer commits offsets after delivery. A crash between delivering a claim and committing its offset can deliver that claim twice.
+- **Duplicate detection is in memory.** It is lost on restart and grows without bound. A durable version would keep claim IDs in a store such as Redis or a database table with a retention policy.
+- **Single-node Kafka**, 24-hour retention, no authentication. This is a local development setup.
+- **Generator customers change on every run.** The 20-customer pool is created with new IDs each time the generator starts, so repeated runs accumulate customers.
+- **Spark runs only in Docker.** `spark/test_spark.py` is a local smoke test and requires Java.
+- **Settings are hardcoded** (broker addresses, topic names, paths) rather than read from environment variables.
 
-The project is intentionally designed to be developed locally first and migrated to AWS later.
+## Possible AWS mapping
 
-Potential AWS equivalents include:
+| Local | AWS |
+|---|---|
+| Kafka | Amazon MSK |
+| Parquet files | Amazon S3 |
+| PySpark | AWS Glue / EMR |
+| DuckDB | Athena / Redshift |
+| dbt | dbt on AWS |
+| Docker | ECS / EKS |
 
-```text
-Local                       AWS
-
-Kafka                  →    Amazon MSK
-Parquet                →    Amazon S3
-PySpark                →    AWS Glue / EMR
-DuckDB                 →    Amazon Redshift / Athena
-dbt                    →    dbt on AWS infrastructure
-Streamlit              →    Cloud-hosted dashboard
-Docker                 →    ECS / EKS
-```
-
-The local architecture therefore acts as a low-cost development environment while keeping the core data-engineering concepts transferable to cloud infrastructure.
-
----
-
-## 📌 Portfolio Highlights
-
-This project demonstrates practical experience with:
-
-* event-driven architecture
-* streaming data ingestion
-* Kafka topic design
-* dead-letter queues
-* data validation
-* duplicate detection
-* distributed data processing
-* Spark Structured Streaming
-* columnar storage
-* analytical warehousing
-* dbt data modeling
-* automated data-quality testing
-* fraud-risk feature engineering
-* interactive analytics
-* Docker-based development
-* modular Python application design
-* unit and integration testing
-
----
-
-## 📈 Project Status
-
-**Current status: End-to-end pipeline verified locally.**
-
-The next development phase focuses on improving the project's documentation, architecture presentation, reproducibility, and cloud-readiness.
+This is a mapping idea, not something deployed or tested.
